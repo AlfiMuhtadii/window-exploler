@@ -1,0 +1,397 @@
+openapi: 3.0.3
+info:
+  title: Windows Explorer API
+  version: 1.0.0
+  description: Versioned REST API for lazy-loaded folder tree and direct-children listing.
+servers:
+  - url: http://localhost:3000/api/v1
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        "200":
+          description: OK
+  /folders/root:
+    get:
+      summary: List root folders
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Root folders
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/RootFoldersPayload"
+        "304":
+          description: Not Modified
+  /folders/{id}:
+    get:
+      summary: Get folder detail
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: Folder detail
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/FolderDetailPayload"
+        "304":
+          description: Not Modified
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+  /folders/{id}/children:
+    get:
+      summary: List direct children of a folder
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: includeFiles
+          in: query
+          schema:
+            type: boolean
+          description: Include direct files in the selected folder
+        - name: include
+          in: query
+          schema:
+            type: string
+          description: Alias for includeFiles (e.g. `include=folders,files`)
+      responses:
+        "200":
+          description: Folder children
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ChildrenPayload"
+        "304":
+          description: Not Modified
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+  /folders/search:
+    get:
+      summary: Search folders (global or subtree)
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: scope
+          in: query
+          schema:
+            type: string
+            enum: [global, subtree]
+            default: global
+        - name: folderId
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+          description: Required when `scope=subtree`
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Search results
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SearchPayload"
+        "304":
+          description: Not Modified
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+components:
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+    Offset:
+      name: offset
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+  responses:
+    ErrorResponse:
+      description: Error response
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+  schemas:
+    SuccessEnvelope:
+      type: object
+      required: [success, meta, data]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        meta:
+          $ref: "#/components/schemas/Meta"
+        data:
+          type: object
+    ErrorEnvelope:
+      type: object
+      required: [success, meta, error]
+      properties:
+        success:
+          type: boolean
+          enum: [false]
+        meta:
+          $ref: "#/components/schemas/Meta"
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details: {}
+    Meta:
+      type: object
+      required: [requestId, timestamp]
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        timestamp:
+          type: string
+          format: date-time
+    Pagination:
+      type: object
+      required: [limit, offset, total, hasMore]
+      properties:
+        limit:
+          type: integer
+        offset:
+          type: integer
+        total:
+          type: integer
+        hasMore:
+          type: boolean
+    Folder:
+      type: object
+      required: [id, parentId, name, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        parentId:
+          type: integer
+          format: int64
+          nullable: true
+        name:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    File:
+      type: object
+      required: [id, folderId, name, extension, mimeType, sizeBytes, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        folderId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        extension:
+          type: string
+          nullable: true
+        mimeType:
+          type: string
+          nullable: true
+        sizeBytes:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ExplorerItem:
+      oneOf:
+        - type: object
+          required: [kind, name, folder]
+          properties:
+            kind:
+              type: string
+              enum: [folder]
+            name:
+              type: string
+            folder:
+              $ref: "#/components/schemas/Folder"
+        - type: object
+          required: [kind, name, file]
+          properties:
+            kind:
+              type: string
+              enum: [file]
+            name:
+              type: string
+            file:
+              $ref: "#/components/schemas/File"
+    RootFoldersPayload:
+      type: object
+      required: [items, pagination]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Folder"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    FolderDetailPayload:
+      type: object
+      required: [id, name, parentId, hasChildren, counts, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        parentId:
+          type: integer
+          format: int64
+          nullable: true
+        hasChildren:
+          type: boolean
+        counts:
+          type: object
+          required: [directFolderCount, directFileCount]
+          properties:
+            directFolderCount:
+              type: integer
+            directFileCount:
+              type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ChildrenPayload:
+      type: object
+      required: [selectedFolder, items, folders]
+      properties:
+        selectedFolder:
+          $ref: "#/components/schemas/Folder"
+        items:
+          type: object
+          required: [entries, pagination]
+          properties:
+            entries:
+              type: array
+              items:
+                $ref: "#/components/schemas/ExplorerItem"
+            pagination:
+              $ref: "#/components/schemas/Pagination"
+        folders:
+          type: object
+          required: [items, pagination]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/Folder"
+            pagination:
+              $ref: "#/components/schemas/Pagination"
+        files:
+          type: object
+          nullable: true
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/File"
+            pagination:
+              $ref: "#/components/schemas/Pagination"
+    SearchPayload:
+      type: object
+      required: [query, scope, folderId, items, pagination]
+      properties:
+        query:
+          type: string
+        scope:
+          type: string
+          enum: [global, subtree]
+        folderId:
+          type: integer
+          format: int64
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Folder"
+        pagination:
+          $ref: "#/components/schemas/Pagination"

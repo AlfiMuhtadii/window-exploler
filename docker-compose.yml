@@ -1,0 +1,53 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: explorer-postgres
+    environment:
+      POSTGRES_DB: explorer_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db:/workspace/db:ro
+      - ./docker/postgres/init/001-bootstrap.sql:/docker-entrypoint-initdb.d/001-bootstrap.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d explorer_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    image: oven/bun:1.2
+    container_name: explorer-backend
+    working_dir: /workspace
+    command: sh -lc "bun install --filter ./apps/backend && bun run --cwd apps/backend dev"
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/explorer_db
+      CORS_ORIGIN: http://localhost:5173
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./:/workspace
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    image: oven/bun:1.2
+    container_name: explorer-frontend
+    working_dir: /workspace
+    command: sh -lc "bun install --filter ./apps/frontend && bun run --cwd apps/frontend dev --host 0.0.0.0 --port 5173"
+    environment:
+      VITE_API_BASE_URL: http://localhost:3000/api/v1
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./:/workspace
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:

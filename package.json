@@ -1,0 +1,14 @@
+{
+  "name": "windows-explorer-monorepo",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:backend": "bun --cwd apps/backend run dev",
+    "dev:frontend": "bun --cwd apps/frontend run dev",
+    "test:backend": "bun --cwd apps/backend run test"
+  }
+}
+
